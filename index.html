@@ -149,7 +149,8 @@ main.v-shopper #paneShop,main.v-business #paneBiz{flex:1 1 auto}
 .ext-pay small{display:block;color:var(--ink-3);font-size:12px}
 .rail{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:3px 9px;white-space:nowrap}
 .rail.cbdc{color:var(--iris);border-color:var(--iris-line);background:var(--iris-tint)}
-.checks{list-style:none;margin:10px 0 0;padding:0 16px}
+.checks{list-style:none;margin:0;padding:0 16px}
+.grp-h{margin:16px 16px 2px;font-size:12px;font-weight:600;color:var(--ink-3)}
 .checks li{display:grid;grid-template-columns:22px 1fr;gap:10px;padding:9px 0}
 .checks li+li{border-top:1px solid var(--line)}
 .sk{color:transparent;border-radius:4px;background:linear-gradient(90deg,#ECEEF3 0%,#F7F8FA 50%,#ECEEF3 100%);background-size:200% 100%;animation:shimmer 1.2s linear infinite;-webkit-box-decoration-break:clone;box-decoration-break:clone;transition:color .35s var(--ease),background-color .35s}
@@ -785,14 +786,17 @@ async function startPayment() {
   const ext = $('ext');
   ext.innerHTML = `<div class="ext-h">${MARK(22)}<b>Countersign</b><small>Checking before you pay</small></div>
     <div class="ext-pay"><span><b class="num">${money(tx.amount)}</b><small>to ${esc(sc.merchant.name)}</small></span><span class="rail${tx.rail === 'cbdc' ? ' cbdc' : ''}">${tx.rail === 'cbdc' ? 'Digital pound' : 'Crypto, GBPx'}</span></div>
-    <ul class="checks" id="checks"></ul><div class="verdict" id="verdict"></div>`;
+    <div id="checks"></div><div class="verdict" id="verdict"></div>`;
   ext.classList.add('open');
-  const ul = $('checks');
-  ul.innerHTML = tx.checks.map(c => `<li><span class="ic pending">${SPIN}</span><div><div class="t">${esc(c.t)}</div><div class="d"><span class="sk">${esc(c.d)}</span></div></div></li>`).join('');
-  const rows = [...ul.children];
+  const SELLER = ['Merchant credential', 'FCA Register', 'FCA Warning List'];
+  const groups = [['Checks on the seller', tx.checks.filter(c => SELLER.includes(c.t))], ['Checks on your payment', tx.checks.filter(c => !SELLER.includes(c.t))]].filter(g => g[1].length);
+  const ordered = groups.flatMap(g => g[1]);
+  const row = c => `<li><span class="ic pending">${SPIN}</span><div><div class="t">${esc(c.t)}</div><div class="d"><span class="sk">${esc(c.d)}</span></div></div></li>`;
+  $('checks').innerHTML = groups.map(([name, list]) => `<p class="grp-h">${name}</p><ul class="checks">${list.map(row).join('')}</ul>`).join('');
+  const rows = [...$('checks').querySelectorAll('li')];
   for (let i = 0; i < rows.length; i++) {
     await sleep(i ? 380 : 260);
-    const c = tx.checks[i], ic = rows[i].querySelector('.ic');
+    const c = ordered[i], ic = rows[i].querySelector('.ic');
     ic.className = 'ic ' + c.s; ic.innerHTML = ICON[c.s];
     rows[i].querySelector('.sk').classList.add('done');
   }
