@@ -16,9 +16,11 @@ import re
 import threading
 from datetime import datetime, timezone
 
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, Response, jsonify, request, send_from_directory
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)  # correct https links behind Render's proxy
 LOCK = threading.Lock()
 
 PROVIDER = "Northwind Pay"  # the payment processor whose compliance team uses the Countersign console
@@ -357,10 +359,21 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 @app.get("/")
 def index():
     # Works with index.html in a "static" folder or next to app.py
-    folder = os.path.join(BASE_DIR, "static")
-    if not os.path.exists(os.path.join(folder, "index.html")):
-        folder = BASE_DIR
-    return send_from_directory(folder, "index.html")
+    path = os.path.join(BASE_DIR, "static", "index.html")
+    if not os.path.exists(path):
+        path = os.path.join(BASE_DIR, "index.html")
+    with open(path, encoding="utf-8") as f:
+        html = f.read()
+    # Link previews (WhatsApp, Slack, LinkedIn) need the share image as a full web address
+    root = request.url_root
+    html = html.replace('content="static/og.png"', f'content="{root}static/og.png"')
+    html = html.replace('<meta property="og:type"', f'<meta property="og:url" content="{root}">\n<meta property="og:type"', 1)
+    return Response(html, mimetype="text/html")
+
+
+@app.get("/favicon.ico")
+def favicon():
+    return send_from_directory(os.path.join(BASE_DIR, "static"), "favicon-32.png", mimetype="image/png")
 
 
 @app.get("/healthz")
